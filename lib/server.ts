@@ -1,8 +1,6 @@
 import "server-only";
-import Anthropic from "@anthropic-ai/sdk";
 import { createClient } from "@supabase/supabase-js";
-
-export const MODEL = "claude-opus-5-5";
+import { AiError } from "@/lib/llm";
 
 /** Confere o token do Supabase enviado pelo app. Retorna o id do usuário ou null. */
 export async function requireUser(req: Request): Promise<string | null> {
@@ -15,11 +13,10 @@ export async function requireUser(req: Request): Promise<string | null> {
   return error || !data.user ? null : data.user.id;
 }
 
-let anthropic: Anthropic | null = null;
-export function claude(): Anthropic | null {
-  if (!process.env.ANTHROPIC_API_KEY) return null;
-  anthropic ??= new Anthropic();
-  return anthropic;
-}
-
 export const json = (body: unknown, status = 200) => Response.json(body, { status });
+
+/** Resposta padrão para falhas da IA (o app cai no interpretador local). */
+export function aiFailure(err: unknown) {
+  if (err instanceof AiError) return json({ error: err.code, status: err.status }, err.code === "rate_limited" ? 429 : 502);
+  throw err;
+}

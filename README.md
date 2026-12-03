@@ -4,7 +4,7 @@ App pessoal de finanças: você fala "gastei 15 reais na padaria" e ele registra
 
 ## O que tem
 
-- **Registro por voz**: usa o reconhecimento de voz do próprio navegador (gratuito, em pt-BR). O texto vai para a IA (Claude), que devolve os lançamentos. Uma frase pode gerar vários ("paguei 120 de luz e 80 de internet").
+- **Registro por voz**: usa o reconhecimento de voz do próprio navegador (gratuito, em pt-BR). O texto vai para a IA (Claude ou um modelo do OpenRouter), que devolve os lançamentos. Uma frase pode gerar vários ("paguei 120 de luz e 80 de internet").
 - **Confirmação em um toque**: o cartão salva sozinho em 4 segundos. Se você corrigir a categoria, o app aprende ("padaria = Alimentação") e usa a regra nas próximas vezes.
 - **Foto da nota fiscal**: tire foto do cupom e a IA lê o valor total, o local e a data.
 - **Sem IA também funciona**: se a chave da API não estiver configurada ou a IA falhar, um interpretador local cuida do registro e das dicas básicas.
@@ -13,7 +13,7 @@ App pessoal de finanças: você fala "gastei 15 reais na padaria" e ele registra
 
 ## Stack
 
-Next.js 15 (App Router) + Tailwind 4 + Recharts · Supabase (Postgres, login e segurança por usuário) · API do Claude (`claude-opus-5-5`) · Vercel.
+Next.js 15 (App Router) + Tailwind 4 + Recharts · Supabase (Postgres, login e segurança por usuário) · API do Claude (`claude-opus-5-5`) ou OpenRouter · Vercel ou Netlify.
 
 ## Publicar na Vercel (uma vez, cerca de 10 minutos)
 
@@ -22,7 +22,9 @@ Next.js 15 (App Router) + Tailwind 4 + Recharts · Supabase (Postgres, login e s
 3. Em **Environment Variables**, adicione as três variáveis (os valores do Supabase estão em `.env.example`):
    - `NEXT_PUBLIC_SUPABASE_URL`
    - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
-   - `ANTHROPIC_API_KEY`: sua chave criada em [platform.claude.com](https://platform.claude.com/settings/keys)
+   - A chave da IA, **uma** das duas (ou nenhuma, e o app usa o interpretador local):
+     - `ANTHROPIC_API_KEY`: chave da API do Claude, criada em [platform.claude.com](https://platform.claude.com/settings/keys). Melhor qualidade, cobrada por uso.
+     - `OPENROUTER_API_KEY`: chave criada em [openrouter.ai/settings/keys](https://openrouter.ai/settings/keys). Por padrão usa `openrouter/free`, que escolhe um modelo grátis a cada pedido. Para fixar um modelo, adicione `OPENROUTER_MODEL` com o ID copiado de [openrouter.ai/models](https://openrouter.ai/models). Se as duas chaves existirem, o app usa a do Claude.
 4. Clique em **Deploy**. No fim, a Vercel mostra o endereço do app (algo como `financas-voz.vercel.app`).
 5. No Supabase, abra o projeto **financas-voz** → **Authentication → URL Configuration** e coloque o endereço da Vercel em **Site URL**. Isso faz o link de confirmação do e-mail voltar para o app.
    - Como o app é só seu, você pode também desligar **Authentication → Sign In / Providers → Email → Confirm email** para entrar direto, sem confirmar e-mail.
@@ -32,7 +34,7 @@ Next.js 15 (App Router) + Tailwind 4 + Recharts · Supabase (Postgres, login e s
 
 ```bash
 npm install
-cp .env.example .env.local   # e preencha ANTHROPIC_API_KEY
+cp .env.example .env.local   # e preencha ANTHROPIC_API_KEY ou OPENROUTER_API_KEY
 npm run dev                  # http://localhost:3000
 npm test                     # testes do interpretador, cálculos e importação
 ```
@@ -45,6 +47,7 @@ As tabelas (`profiles`, `transactions`, `rules`, `goals`, `tips`) estão em `sup
 
 - Supabase e Vercel: plano gratuito cobre uso pessoal.
 - Reconhecimento de voz: gratuito (do navegador).
+- OpenRouter com `openrouter/free`: gratuito, com limite diário de pedidos e qualidade variável (o modelo muda a cada pedido). Modelos grátis podem guardar os textos enviados para treino; veja a política de dados no site deles.
 - API do Claude: cobrada por uso. Cada registro por voz é uma chamada curta e as dicas são geradas uma vez por semana. Acompanhe o gasto no painel da plataforma e defina um limite mensal lá.
 
 ## Observações

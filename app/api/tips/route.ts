@@ -1,7 +1,6 @@
-import Anthropic from "@anthropic-ai/sdk";
-import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
-import { claude, json, MODEL, requireUser } from "@/lib/server";
+import { aiProvider, askAi } from "@/lib/llm";
+import { aiFailure, json, requireUser } from "@/lib/server";
 
 const Tip = z.object({
   title: z.string().describe("Título curto, até 6 palavras"),
@@ -28,24 +27,19 @@ Regras:
 
 export async function POST(req: Request) {
   if (!(await requireUser(req))) return json({ error: "unauthorized" }, 401);
-  const client = claude();
-  if (!client) return json({ error: "ai_not_configured" }, 503);
+  if (!aiProvider()) return json({ error: "ai_not_configured" }, 503);
   const body = await req.json().catch(() => null);
   if (!body?.summary) return json({ error: "bad_request" }, 400);
 
   try {
-    const response = await client.messages.parse({
-      model: MODEL,
-      max_tokens: 16000,
+    const result = await askAi({
+      schema: Result,
       system: SYSTEM,
-      output_config: { effort: "medium", format: zodOutputFormat(Result) },
-      messages: [{ role: "user", content: `Resumo das minhas finanças:\n${JSON.stringify(body.summary).slice(0, 20000)}` }],
+      effort: "medium",
+      text: `Resumo das minhas finanças:\n${JSON.stringify(body.summary).slice(0, 20000)}`,
     });
-    if (response.stop_reason === "refusal" || !response.parsed_output) return json({ error: "no_output" }, 502);
-    return json({ tips: response.parsed_output.tips.slice(0, 5) });
+    return json({ tips: result.tips.slice(0, 5) });
   } catch (err) {
-    if (err instanceof Anthropic.RateLimitError) return json({ error: "rate_limited" }, 429);
-    if (err instanceof Anthropic.APIError) return json({ error: "ai_error", status: err.status }, 502);
-    throw err;
+    return aiFailure(err);
   }
 }
