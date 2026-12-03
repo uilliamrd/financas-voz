@@ -27,6 +27,9 @@ function Inner({ children }: { children: ReactNode }) {
     if ("serviceWorker" in navigator && process.env.NODE_ENV === "production") navigator.serviceWorker.register("/sw.js").catch(() => {});
     const q = new URLSearchParams(window.location.search);
     if (q.get("registrar") === "1") setVoice("voice");
+    // No plano grátis a Netlify desenha o selo "Powered by Netlify" no canto de baixo;
+    // sobe a barra de navegação para o selo não cobrir Objetivos e Dicas.
+    if (window.location.hostname.endsWith(".netlify.app")) document.documentElement.style.setProperty("--badge-space", "60px");
   }, []);
 
   if (loading) return <div className="grid min-h-dvh place-items-center text-soft">Carregando…</div>;
@@ -37,7 +40,7 @@ function Inner({ children }: { children: ReactNode }) {
   return (
     <VoiceCtx.Provider value={(m = "voice") => setVoice(m)}>
       <main className="mx-auto max-w-lg px-4 pb-safe">{children}</main>
-      <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-card/95 backdrop-blur pb-[env(safe-area-inset-bottom,0px)]">
+      <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-card/95 backdrop-blur pb-[calc(env(safe-area-inset-bottom,0px)+var(--badge-space,0px))]">
         <div className="mx-auto grid h-[68px] max-w-lg grid-cols-5 items-center">
           {TABS.map((t, i) => t ? (
             <Link key={t.href} href={t.href} className={`flex flex-col items-center gap-1 text-[11px] font-medium ${path === t.href ? "text-green" : "text-soft"}`}>
