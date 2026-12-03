@@ -23,7 +23,8 @@ Regras:
 - Mostre o impacto em dinheiro ou em tempo para os objetivos sempre que possível.
 - Nada de recomendar produto financeiro específico de uma instituição; fale de tipos de investimento (Tesouro Selic, CDB com liquidez diária) só quando a reserva estiver completa ou quase.
 - Se houver poucos dados, diga isso numa dica e incentive registrar tudo por algumas semanas.
-- Não repita a mesma ideia em duas dicas.`;
+- Não repita a mesma ideia em duas dicas.
+- Se profile.income_type for "variable", a pessoa é autônoma e a renda muda todo mês: não fale em "salário" nem em valor fixo por mês. Use income_base (média e mês mais fraco) para planejar pelo mês fraco, fale em guardar uma porcentagem de cada entrada (goal_percent_of_each_income), em separar primeiro o que falta das contas do mês e em ter um colchão de um mês de contas fixas antes da reserva completa (para autônomo, reserva de 6 a 12 meses de gastos).`;
 
 export async function POST(req: Request) {
   if (!(await requireUser(req))) return json({ error: "unauthorized" }, 401);

@@ -99,17 +99,57 @@ export function goalPlan(g: Goal, today = isoDate()) {
   return { left, pct, monthsLeft, perMonth: round2(left / monthsLeft) };
 }
 
+export const isVariable = (profile: Profile | null) => profile?.income_type === "variable";
+
+/**
+ * Renda de referência. Fixa: o maior entre o que entrou e a renda cadastrada.
+ * Variável: média das entradas dos últimos 3 meses fechados (ou a média informada, se ainda não há histórico)
+ * e o mês mais fraco, para planejar sem contar com dinheiro que talvez não venha.
+ */
+export function incomeBase(txs: Transaction[], profile: Profile | null, today = isoDate()) {
+  const key = monthKey(today);
+  const past = [1, 2, 3].map((i) => monthSummary(txs, shiftMonth(key, -i)).income).filter((v) => v > 0);
+  const declared = profile?.monthly_income ?? 0;
+  const avg = past.length ? round2(sum(past) / past.length) : declared;
+  const low = past.length >= 2 ? Math.min(...past) : avg;
+  return { avg, low: round2(low), months: past.length };
+}
+
 /** Quanto ainda pode gastar por dia neste mês sem atrasar objetivos nem as contas fixas. */
 export function dailyAllowance(txs: Transaction[], profile: Profile | null, goals: Goal[], today = isoDate()) {
   const key = monthKey(today);
   const s = monthSummary(txs, key);
-  const income = Math.max(s.income, profile?.monthly_income ?? 0);
+  // Renda variável: só conta o que já entrou de verdade, e os objetivos levam a % de cada entrada.
+  const variable = isVariable(profile);
+  const income = variable ? s.income : Math.max(s.income, profile?.monthly_income ?? 0);
   const monthTx = txs.filter((t) => monthKey(t.occurred_on) === key);
   const pendingFixed = sum((profile?.fixed_costs ?? []).filter((f) => !paidThisMonth(f, monthTx)).map((f) => f.amount));
-  const goalsMonthly = sum(goals.map((g) => goalPlan(g, today).perMonth ?? 0));
+  const goalsMonthly = variable
+    ? (goals.some((g) => g.saved < g.target) ? s.income * (profile?.goal_percent ?? 10) / 100 : 0)
+    : sum(goals.map((g) => goalPlan(g, today).perMonth ?? 0));
   const daysLeft = daysInMonth(key) - Number(today.slice(8)) + 1;
   const free = income - s.out - pendingFixed - goalsMonthly;
   return { perDay: Math.max(0, round2(free / daysLeft)), free: round2(free), pendingFixed: round2(pendingFixed), goalsMonthly: round2(goalsMonthly), daysLeft, income };
+}
+
+/**
+ * Renda variável: como dividir uma entrada que acabou de chegar.
+ * 1) Contas do mês que ainda faltam e gastos já feitos que o saldo não cobre; 2) a % dos objetivos; 3) o resto é livre.
+ * `beforeId` exclui a própria entrada do saldo, para mostrar a divisão de uma entrada já registrada.
+ */
+export function splitIncome(amount: number, txs: Transaction[], profile: Profile | null, goals: Goal[], today = isoDate(), beforeId?: string) {
+  const key = monthKey(today);
+  const others = beforeId ? txs.filter((t) => t.id !== beforeId) : txs;
+  const s = monthSummary(others, key);
+  const monthTx = others.filter((t) => monthKey(t.occurred_on) === key);
+  const pendingFixed = sum((profile?.fixed_costs ?? []).filter((f) => !paidThisMonth(f, monthTx)).map((f) => f.amount));
+  // Se o mês já está no negativo (gastos antes desta entrada), isso também precisa ser coberto primeiro.
+  const bills = round2(Math.min(amount, Math.max(0, pendingFixed - s.balance)));
+  const open = goals.filter((g) => g.saved < g.target);
+  const goalsPart = open.length ? round2(Math.min(amount - bills, amount * (profile?.goal_percent ?? 10) / 100)) : 0;
+  // Reserva de emergência primeiro; os outros objetivos recebem depois que ela estiver completa.
+  const target = open.find((g) => /reserva|emerg/i.test(g.name)) ?? open[0] ?? null;
+  return { bills, goals: goalsPart, goal: target, free: round2(amount - bills - goalsPart), pendingFixed: round2(pendingFixed) };
 }
 
 /**
@@ -156,7 +196,8 @@ export function buildSummary(txs: Transaction[], profile: Profile | null, goals:
     .sort((a, b) => b[1] - a[1]).slice(0, 6).map(([name, times]) => ({ name, times }));
   return {
     today,
-    profile: profile ? { monthly_income: profile.monthly_income, payday: profile.payday, fixed_costs: profile.fixed_costs } : null,
+    profile: profile ? { income_type: profile.income_type, monthly_income: profile.monthly_income, goal_percent_of_each_income: profile.income_type === "variable" ? profile.goal_percent : undefined, payday: profile.payday, fixed_costs: profile.fixed_costs } : null,
+    income_base: incomeBase(txs, profile, today),
     current_month: monthSummary(txs, key),
     previous_months: [1, 2, 3].map((i) => monthSummary(txs, shiftMonth(key, -i))).map(({ key, income, out, byCategory }) => ({ key, income, out, byCategory: byCategory.slice(0, 6) })),
     trends_vs_3m_avg: categoryTrends(txs, today, profile).slice(0, 6),
@@ -185,16 +226,26 @@ export function localTips(txs: Transaction[], profile: Profile | null, goals: Go
     tips.push({ title: `${up.category} subiu ${pct(up.change)}`, body: `Neste mês você já gastou ${brl(up.now)} em ${up.category}, contra ${brl(up.avg)} no mesmo período dos meses anteriores. Segurar essa categoria no resto do mês economiza pelo menos ${brl(save)}.`, impact: `+ ${brl(save)}`, action: "budget" });
   }
   const proj = projection(txs, today, profile);
-  const income = Math.max(s.income, profile?.monthly_income ?? 0);
+  const variable = isVariable(profile);
+  const base = incomeBase(txs, profile, today);
+  const income = variable ? base.avg : Math.max(s.income, profile?.monthly_income ?? 0);
+  const fixedTotal = sum((profile?.fixed_costs ?? []).map((f) => f.amount));
+  if (variable && fixedTotal > 0) {
+    tips.push({ title: "Junte um mês de contas", body: `Com renda que muda todo mês, o primeiro passo é ter ${brl(fixedTotal)} separados, o valor de um mês das suas contas fixas. Assim um mês fraco não atrasa nenhuma conta. Toda entrada, separe primeiro o que falta das contas do mês.`, impact: "Contas sem sufoco", action: "goal" });
+  }
   if (income > 0 && proj !== null && proj > income) {
-    tips.push({ title: "No ritmo atual, o mês fecha no vermelho", body: `Seus gastos projetados são ${brl(proj)} e sua renda é ${brl(income)}. Segure gastos variáveis nos próximos dias.`, impact: `− ${brl(proj - income)}`, action: "budget" });
+    tips.push({ title: "No ritmo atual, o mês fecha no vermelho", body: variable ? `Seus gastos projetados são ${brl(proj)} e sua média de entradas é ${brl(income)}. Segure gastos variáveis nos próximos dias.` : `Seus gastos projetados são ${brl(proj)} e sua renda é ${brl(income)}. Segure gastos variáveis nos próximos dias.`, impact: `− ${brl(proj - income)}`, action: "budget" });
   }
   const reserve = goals.find((g) => /reserva|emerg/i.test(g.name));
   if (!reserve && income > 0) {
-    tips.push({ title: "Comece a reserva de emergência", body: `O ideal é ter de 3 a 6 meses de gastos guardados. Com seus gastos atuais, a meta seria de ${brl(Math.max(s.out, income * 0.7) * 6)}. Crie o objetivo e comece com 10% da renda.`, impact: `${brl(income * 0.1)}/mês`, action: "goal" });
+    tips.push({ title: "Comece a reserva de emergência", body: `O ideal é ter de 3 a 6 meses de gastos guardados. Com seus gastos atuais, a meta seria de ${brl(Math.max(s.out, income * 0.7) * 6)}. Crie o objetivo e comece com ${variable ? "10% de cada entrada" : "10% da renda"}.`, impact: variable ? "10% de cada entrada" : `${brl(income * 0.1)}/mês`, action: "goal" });
   } else if (reserve) {
     const p = goalPlan(reserve, today);
-    if (p.perMonth) tips.push({ title: "Reserva no prazo", body: `Para a ${reserve.name} chegar lá, guarde ${brl(p.perMonth)} por mês. Faça isso logo que o salário cair, antes de gastar.`, impact: `${pct(p.pct)} concluído`, action: "reminder" });
+    if (variable && base.avg > 0) {
+      const gp = profile?.goal_percent ?? 10;
+      const months = Math.ceil(p.left / Math.max(1, base.avg * gp / 100));
+      tips.push({ title: "Reserva no seu ritmo", body: `Guardando ${gp}% de cada entrada, com sua média de ${brl(base.avg)} por mês, a ${reserve.name} fica completa em cerca de ${months} ${months === 1 ? "mês" : "meses"}. Em meses bons, guarde um pouco mais para compensar os fracos.`, impact: `${pct(p.pct)} concluído`, action: "goal" });
+    } else if (p.perMonth) tips.push({ title: "Reserva no prazo", body: `Para a ${reserve.name} chegar lá, guarde ${brl(p.perMonth)} por mês. Faça isso logo que o salário cair, antes de gastar.`, impact: `${pct(p.pct)} concluído`, action: "reminder" });
   }
   if (reserve && goalPlan(reserve, today).pct >= 1) {
     tips.push({ title: "Hora de investir", body: "Sua reserva está completa. O próximo passo é investir o que sobra todo mês. Comece por opções de baixo risco e liquidez, como Tesouro Selic ou CDB de liquidez diária.", impact: "Dinheiro rendendo", action: "goal" });

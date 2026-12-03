@@ -9,6 +9,7 @@ App pessoal de finanças: você fala "gastei 15 reais na padaria" e ele registra
 - **Foto da nota fiscal**: tire foto do cupom e a IA lê o valor total, o local e a data.
 - **Sem IA também funciona**: se a chave da API não estiver configurada ou a IA falhar, um interpretador local cuida do registro e das dicas básicas.
 - **Telas**: Início (saldo do mês, quanto pode gastar hoje, contas a vencer, alertas de orçamento, dica do dia), Gráficos (categorias, entradas x saídas por mês, comparação com a média, dias da semana, gastos recorrentes), Objetivos (progresso e quanto guardar por mês), Dicas (geradas toda semana), Histórico (busca e edição) e Ajustes (renda, contas fixas, orçamentos, categorias próprias, regras aprendidas, importação de extrato OFX/CSV).
+- **Renda fixa ou variável**: para autônomo, o app não conta com valor fixo por mês. A cada entrada ele mostra quanto vai para as contas e gastos do mês, quanto vai para os objetivos (uma % que você escolhe, padrão 10%) e quanto fica livre. O "pode gastar hoje" usa só o que já entrou.
 - **App instalável (PWA)**: funciona como app no Android e no iPhone, com atalho "Registrar gasto".
 
 ## Stack

@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { useStore } from "./store";
+import { IncomeTypePicker } from "./ui";
 import { categoryNames } from "@/lib/categories";
 import { brl, isoDate } from "@/lib/format";
 import type { FixedCost } from "@/lib/types";
@@ -24,6 +25,7 @@ export function Onboarding() {
   const [name, setName] = useState(profile?.name ?? "");
   const [income, setIncome] = useState("");
   const [payday, setPayday] = useState("5");
+  const [incomeType, setIncomeType] = useState<"fixed" | "variable">("fixed");
   const [fixed, setFixed] = useState<FixedCost[]>([]);
   const [goals, setGoals] = useState({ reserve: true, invest: true, reserveTarget: "", investTarget: "" });
   const [busy, setBusy] = useState(false);
@@ -40,7 +42,7 @@ export function Onboarding() {
       const in12 = isoDate(new Date(d.getFullYear() + 1, d.getMonth(), 1));
       if (goals.reserve) await saveGoal({ name: "Reserva de emergência", target: toNum(goals.reserveTarget) || suggestedReserve || 6000, saved: 0, deadline: in12 });
       if (goals.invest) await saveGoal({ name: "Começar a investir", target: toNum(goals.investTarget) || 1000, saved: 0, deadline: in12 });
-      await saveProfile({ name: name || null, monthly_income: incomeN, payday: Number(payday) || null, fixed_costs: fixed.filter((f) => f.amount > 0), onboarded: true });
+      await saveProfile({ name: name || null, monthly_income: incomeN, payday: incomeType === "fixed" ? Number(payday) || null : null, income_type: incomeType, goal_percent: 10, fixed_costs: fixed.filter((f) => f.amount > 0), onboarded: true });
     } finally {
       setBusy(false);
     }
@@ -56,8 +58,11 @@ export function Onboarding() {
           <h1 className="text-[28px] font-extrabold leading-tight tracking-tight">Vamos conhecer sua rotina</h1>
           <p className="text-soft">Leva um minuto. Dá para mudar tudo depois em Ajustes.</p>
           <label className="block text-sm font-semibold">Como posso te chamar?<input className="field mt-1" value={name} onChange={(e) => setName(e.target.value)} /></label>
-          <label className="block text-sm font-semibold">Renda mensal aproximada (R$)<input className="field mt-1 num" inputMode="decimal" placeholder="3.200" value={income} onChange={(e) => setIncome(e.target.value)} /></label>
-          <label className="block text-sm font-semibold">Dia em que o salário cai<input className="field mt-1" inputMode="numeric" value={payday} onChange={(e) => setPayday(e.target.value.replace(/\D/g, "").slice(0, 2))} /></label>
+          <div className="text-sm font-semibold">Sua renda é<div className="mt-1"><IncomeTypePicker value={incomeType} onChange={setIncomeType} /></div></div>
+          <label className="block text-sm font-semibold">{incomeType === "fixed" ? "Renda mensal aproximada (R$)" : "Quanto entra num mês normal, em média (R$)"}<input className="field mt-1 num" inputMode="decimal" placeholder="3.200" value={income} onChange={(e) => setIncome(e.target.value)} /></label>
+          {incomeType === "fixed"
+            ? <label className="block text-sm font-semibold">Dia em que o salário cai<input className="field mt-1" inputMode="numeric" value={payday} onChange={(e) => setPayday(e.target.value.replace(/\D/g, "").slice(0, 2))} /></label>
+            : <p className="rounded-2xl bg-greenbg p-3 text-[13px]">Sem problema ter meses bons e fracos. A cada dinheiro que entrar, eu mostro quanto separar para as contas do mês e para os seus objetivos.</p>}
         </div>
       )}
 
