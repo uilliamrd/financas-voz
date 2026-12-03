@@ -1,0 +1,8 @@
+# Configuração da Netlify: build do Next.js com o adaptador oficial
+# (gera as funções do servidor para as páginas e as rotas /api).
+[build]
+  command = "npm run build"
+  publish = ".next"
+
+[[plugins]]
+  package = "@netlify/plugin-nextjs"
