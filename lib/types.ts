@@ -52,6 +52,10 @@ export interface Profile {
   custom_categories: string[];
   onboarded: boolean;
   budgets: Record<string, number>;
+  /** fixed = salário; variable = autônomo, renda muda todo mês */
+  income_type: "fixed" | "variable";
+  /** Renda variável: % de cada entrada que vai para os objetivos */
+  goal_percent: number;
 }
 
 export interface Tip {

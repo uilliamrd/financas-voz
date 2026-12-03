@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState, type ReactNode } from "react";
 import { useStore } from "@/components/store";
-import { Card, Header } from "@/components/ui";
+import { Card, Header, IncomeTypePicker } from "@/components/ui";
 import { categoryNames } from "@/lib/categories";
 import { brl } from "@/lib/format";
 import { parseStatement } from "@/lib/importer";
@@ -26,6 +26,8 @@ export default function Ajustes() {
   const [name, setName] = useState(profile?.name ?? "");
   const [income, setIncome] = useState(money(profile?.monthly_income ?? 0));
   const [payday, setPayday] = useState(String(profile?.payday ?? ""));
+  const [incomeType, setIncomeType] = useState<"fixed" | "variable">(profile?.income_type ?? "fixed");
+  const [goalPct, setGoalPct] = useState(String(profile?.goal_percent ?? 10));
   const [fixed, setFixed] = useState<FixedCost[]>(profile?.fixed_costs ?? []);
   const [budgets, setBudgets] = useState<Record<string, string>>(Object.fromEntries(Object.entries(profile?.budgets ?? {}).map(([k, v]) => [k, money(v)])));
   const [newCat, setNewCat] = useState("");
@@ -55,11 +57,19 @@ export default function Ajustes() {
       <Section title="Você">
         <div className="space-y-2">
           <label className="block text-sm">Nome<input className="field mt-1" value={name} onChange={(e) => setName(e.target.value)} /></label>
-          <div className="grid grid-cols-2 gap-2">
-            <label className="block text-sm">Renda mensal (R$)<input className="field mt-1 num" inputMode="decimal" value={income} onChange={(e) => setIncome(e.target.value)} /></label>
-            <label className="block text-sm">Dia do salário<input className="field mt-1" inputMode="numeric" value={payday} onChange={(e) => setPayday(e.target.value.replace(/\D/g, "").slice(0, 2))} /></label>
-          </div>
-          <button className="btn btn-primary w-full" onClick={() => save({ name: name || null, monthly_income: toNum(income), payday: Number(payday) || null }, "Salvo")}>Salvar</button>
+          <div className="text-sm">Renda<div className="mt-1"><IncomeTypePicker value={incomeType} onChange={setIncomeType} /></div></div>
+          {incomeType === "fixed" ? (
+            <div className="grid grid-cols-2 gap-2">
+              <label className="block text-sm">Renda mensal (R$)<input className="field mt-1 num" inputMode="decimal" value={income} onChange={(e) => setIncome(e.target.value)} /></label>
+              <label className="block text-sm">Dia do salário<input className="field mt-1" inputMode="numeric" value={payday} onChange={(e) => setPayday(e.target.value.replace(/\D/g, "").slice(0, 2))} /></label>
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 gap-2">
+              <label className="block text-sm">Média por mês (R$)<input className="field mt-1 num" inputMode="decimal" value={income} onChange={(e) => setIncome(e.target.value)} /></label>
+              <label className="block text-sm">% de cada entrada para objetivos<input className="field mt-1 num" inputMode="numeric" value={goalPct} onChange={(e) => setGoalPct(e.target.value.replace(/\D/g, "").slice(0, 2))} /></label>
+            </div>
+          )}
+          <button className="btn btn-primary w-full" onClick={() => save({ name: name || null, monthly_income: toNum(income), payday: incomeType === "fixed" ? Number(payday) || null : null, income_type: incomeType, goal_percent: Math.min(90, Number(goalPct) || 0) }, "Salvo")}>Salvar</button>
         </div>
       </Section>
 

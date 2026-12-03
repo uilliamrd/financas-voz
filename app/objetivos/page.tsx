@@ -3,14 +3,18 @@ import { useState } from "react";
 import { useStore } from "@/components/store";
 import { Bar, Card, Empty, Header, Sheet } from "@/components/ui";
 import { brl, isoDate, MONTHS } from "@/lib/format";
-import { goalPlan } from "@/lib/insights";
+import { goalPlan, incomeBase, isVariable } from "@/lib/insights";
 import type { Goal } from "@/lib/types";
 
 const toNum = (s: string) => { const v = parseFloat(s.replace(/\./g, "").replace(",", ".")); return Number.isFinite(v) ? v : 0; };
 const fmtDate = (iso: string | null) => (iso ? `${MONTHS[Number(iso.slice(5, 7)) - 1]}/${iso.slice(0, 4)}` : "sem prazo");
 
 export default function Objetivos() {
-  const { goals, saveGoal, deleteGoal } = useStore();
+  const { goals, saveGoal, deleteGoal, profile, txs } = useStore();
+  const variable = isVariable(profile);
+  const base = incomeBase(txs, profile, isoDate());
+  const gp = profile?.goal_percent ?? 10;
+  const perEntryMonths = (left: number) => (base.avg > 0 && gp > 0 ? Math.ceil(left / (base.avg * gp / 100)) : null);
   const [edit, setEdit] = useState<Partial<Goal> | null>(null);
   const [form, setForm] = useState({ name: "", target: "", saved: "", deadline: "" });
   const [deposit, setDeposit] = useState<Goal | null>(null);
@@ -25,6 +29,9 @@ export default function Objetivos() {
   return (
     <>
       <Header title="Objetivos" right={<button className="btn btn-primary !py-2" onClick={() => openEdit()}>+ Novo</button>} />
+      {variable && goals.length > 0 && (
+        <p className="mb-3 rounded-2xl bg-greenbg p-3 text-[13px]">Renda variável: em vez de um valor fixo por mês, guarde <b>{gp}% de cada entrada</b>. Em meses bons, guarde mais. Dá para mudar a % em Ajustes.</p>
+      )}
       {goals.length === 0 && <Empty>Crie seu primeiro objetivo, como a reserva de emergência.</Empty>}
       <div className="space-y-3">
         {goals.map((g) => {
@@ -39,7 +46,7 @@ export default function Objetivos() {
                 <div className="my-2"><Bar pct={p.pct} /></div>
                 <p className="text-[13px] text-soft">
                   <span className="num">{brl(g.saved)}</span> de <span className="num">{brl(g.target)}</span> · {fmtDate(g.deadline)}
-                  {p.left <= 0 ? " · concluído!" : p.perMonth ? ` · guarde ${brl(p.perMonth)}/mês` : ""}
+                  {p.left <= 0 ? " · concluído!" : variable ? (perEntryMonths(p.left) ? ` · com ${gp}% de cada entrada, ~${perEntryMonths(p.left)} meses` : "") : p.perMonth ? ` · guarde ${brl(p.perMonth)}/mês` : ""}
                 </p>
               </button>
               {p.left > 0 && <button className="btn btn-ghost mt-3 w-full !py-2 text-sm" onClick={() => { setDeposit(g); setAmount(""); }}>Guardar dinheiro</button>}

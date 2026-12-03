@@ -1,15 +1,15 @@
 "use client";
 import Link from "next/link";
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useStore } from "@/components/store";
 import { useVoice } from "@/components/Shell";
 import { TxList } from "@/components/TxList";
 import { Bar, Card } from "@/components/ui";
-import { budgetStatus, dailyAllowance, localTips, monthSummary, projection, upcomingBills } from "@/lib/insights";
-import { brl, isoDate, monthKey, MONTHS_FULL } from "@/lib/format";
+import { budgetStatus, dailyAllowance, incomeBase, isVariable, localTips, monthSummary, projection, splitIncome, upcomingBills } from "@/lib/insights";
+import { addDays, brl, dayLabel, isoDate, monthKey, MONTHS_FULL } from "@/lib/format";
 
 export default function Home() {
-  const { profile, txs, goals, tips } = useStore();
+  const { profile, txs, goals, tips, saveGoal } = useStore();
   const voice = useVoice();
   const today = isoDate();
   const s = useMemo(() => monthSummary(txs, monthKey(today)), [txs, today]);
@@ -17,6 +17,19 @@ export default function Home() {
   const bills = useMemo(() => upcomingBills(txs, profile, today), [txs, profile, today]);
   const budgets = useMemo(() => budgetStatus(txs, profile, today).filter((b) => b.pct >= 0.8), [txs, profile, today]);
   const proj = useMemo(() => projection(txs, today, profile), [txs, today, profile]);
+  const variable = isVariable(profile);
+  const base = useMemo(() => incomeBase(txs, profile, today), [txs, profile, today]);
+  const refIncome = variable ? base.avg : allowance.income;
+  // Renda variável: divisão da entrada mais recente dos últimos 7 dias.
+  const lastIn = variable ? txs.find((t) => t.kind === "in" && t.occurred_on >= addDays(today, -7)) : undefined;
+  const split = useMemo(() => (lastIn ? splitIncome(lastIn.amount, txs, profile, goals, today, lastIn.id) : null), [lastIn, txs, profile, goals, today]);
+  const [stored, setStored] = useState<string[]>([]);
+  useEffect(() => { try { setStored(JSON.parse(localStorage.getItem("entradas-guardadas") ?? "[]")); } catch {} }, []);
+  const markStored = (id: string) => {
+    const next = [...stored, id].slice(-50);
+    setStored(next);
+    try { localStorage.setItem("entradas-guardadas", JSON.stringify(next)); } catch {}
+  };
   const tip = tips?.content.tips[0] ?? localTips(txs, profile, goals, today)[0];
   const first = profile?.name?.split(" ")[0];
 
@@ -45,13 +58,39 @@ export default function Home() {
           <div className="rounded-2xl bg-outbg p-3"><p className="text-xs text-soft">Saídas</p><p className="num text-lg font-bold text-out">{brl(s.out)}</p></div>
         </div>
         <div className="mt-3 flex items-center justify-between border-t border-line pt-3 text-sm">
-          <span className="text-soft">Pode gastar hoje, sem atrasar objetivos</span>
+          <span className="text-soft">{variable ? "Pode gastar hoje, com o que já entrou" : "Pode gastar hoje, sem atrasar objetivos"}</span>
           <b className="num">{brl(allowance.perDay)}</b>
         </div>
-        {allowance.income > 0 && proj !== null && proj > allowance.income && (
-          <p className="mt-2 rounded-xl bg-warnbg p-2 text-[13px]">No ritmo atual o mês fecha com {brl(proj)} de gastos, acima da renda.</p>
+        {refIncome > 0 && proj !== null && proj > refIncome && (
+          <p className="mt-2 rounded-xl bg-warnbg p-2 text-[13px]">No ritmo atual o mês fecha com {brl(proj)} de gastos, acima {variable ? "da sua média de entradas" : "da renda"}.</p>
+        )}
+        {variable && allowance.pendingFixed > 0 && (
+          <p className="mt-2 text-[13px] text-soft">
+            {s.balance >= allowance.pendingFixed
+              ? <>As contas que faltam este mês (<b className="num">{brl(allowance.pendingFixed)}</b>) já estão cobertas pelo que entrou.</>
+              : <>Para as contas que faltam este mês, ainda precisa entrar <b className="num text-ink">{brl(allowance.pendingFixed - Math.max(0, s.balance))}</b>.</>}
+          </p>
         )}
       </Card>
+
+      {lastIn && split && (
+        <Card className="mt-3">
+          <p className="font-bold">Divida sua entrada de {brl(lastIn.amount)}</p>
+          <p className="text-xs text-soft">{lastIn.place ?? lastIn.category} · {dayLabel(lastIn.occurred_on, today)}</p>
+          <div className="mt-3 flex h-3 overflow-hidden rounded-full bg-line">
+            <div style={{ width: `${(split.bills / lastIn.amount) * 100}%`, background: "var(--out)" }} />
+            <div style={{ width: `${(split.goals / lastIn.amount) * 100}%`, background: "var(--green)" }} />
+          </div>
+          <ul className="mt-3 space-y-1 text-sm">
+            <li className="flex justify-between"><span><i className="mr-2 inline-block h-2 w-2 rounded-full bg-out" />Contas e gastos do mês</span><b className="num">{brl(split.bills)}</b></li>
+            <li className="flex justify-between"><span><i className="mr-2 inline-block h-2 w-2 rounded-full bg-green" />{split.goal ? split.goal.name : "Objetivos"} ({profile?.goal_percent ?? 10}%)</span><b className="num">{brl(split.goals)}</b></li>
+            <li className="flex justify-between"><span><i className="mr-2 inline-block h-2 w-2 rounded-full bg-line" />Livre para gastar</span><b className="num">{brl(split.free)}</b></li>
+          </ul>
+          {split.goal && split.goals > 0 && (stored.includes(lastIn.id)
+            ? <p className="mt-3 text-center text-sm font-semibold text-green">Guardado em {split.goal.name} ✓</p>
+            : <button className="btn btn-primary mt-3 w-full" onClick={async () => { await saveGoal({ ...split.goal!, saved: split.goal!.saved + split.goals }); markStored(lastIn.id); }}>Já separei {brl(split.goals)} para {split.goal.name}</button>)}
+        </Card>
+      )}
 
       {(bills.length > 0 || budgets.length > 0) && (
         <Card className="mt-3">

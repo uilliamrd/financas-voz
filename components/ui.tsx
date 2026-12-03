@@ -63,3 +63,15 @@ export function Bar({ pct, color = "var(--green)" }: { pct: number; color?: stri
 export function Empty({ children }: { children: ReactNode }) {
   return <p className="text-soft text-sm text-center py-6">{children}</p>;
 }
+
+/** Escolha entre renda fixa (salário) e variável (autônomo). */
+export function IncomeTypePicker({ value, onChange }: { value: "fixed" | "variable"; onChange: (v: "fixed" | "variable") => void }) {
+  const opt = (v: "fixed" | "variable", title: string, sub: string) => (
+    <button type="button" onClick={() => onChange(v)} aria-pressed={value === v}
+      className={`rounded-2xl border p-3 text-left ${value === v ? "border-green bg-greenbg" : "border-line bg-card"}`}>
+      <span className="block text-sm font-bold">{title}</span>
+      <span className="block text-xs text-soft">{sub}</span>
+    </button>
+  );
+  return <div className="grid grid-cols-2 gap-2">{opt("fixed", "Fixa", "Salário, cai todo mês")}{opt("variable", "Variável", "Autônomo, muda todo mês")}</div>;
+}
