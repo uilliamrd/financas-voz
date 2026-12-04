@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useStore } from "@/components/store";
 import { useVoice } from "@/components/Shell";
 import { TxList } from "@/components/TxList";
+import { Receivables } from "@/components/Receivables";
 import { Bar, Card } from "@/components/ui";
 import { budgetStatus, dailyAllowance, incomeBase, isVariable, localTips, monthSummary, projection, splitIncome, upcomingBills } from "@/lib/insights";
 import { addDays, brl, dayLabel, isoDate, monthKey, MONTHS_FULL } from "@/lib/format";
@@ -72,6 +73,8 @@ export default function Home() {
           </p>
         )}
       </Card>
+
+      <Receivables />
 
       {lastIn && split && (
         <Card className="mt-3">

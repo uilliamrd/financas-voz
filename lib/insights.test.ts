@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { categoryTrends, dailyAllowance, goalPlan, incomeBase, monthSummary, projection, recurring, splitIncome } from "./insights.ts";
+import { categoryTrends, dailyAllowance, goalPlan, incomeBase, monthSummary, projection, receivables, recurring, splitIncome } from "./insights.ts";
 import type { Goal, Profile, Transaction } from "./types.ts";
 
 let n = 0;
@@ -101,4 +101,17 @@ test("renda variável: gastos feitos antes da entrada entram na parte das contas
   assert.equal(s.bills, 1300); // 1200 do aluguel já pago + 100 da internet que falta
   assert.equal(s.goals, 180);
   assert.equal(s.free, 320);
+});
+
+test("a receber separa atrasados, mês atual e próximos meses", () => {
+  const p = [
+    { ...tx("2026-12-02", "in", 200, "Renda extra", "Socius"), status: "pending" as const },
+    { ...tx("2026-12-15", "in", 200, "Renda extra", "Cerrado"), status: "pending" as const },
+    { ...tx("2027-01-10", "in", 100, "Renda extra", "Alliance"), status: "pending" as const },
+  ];
+  const r = receivables(p, "2026-12-04");
+  assert.equal(r.overdue, 200);
+  assert.equal(r.month, 400);
+  assert.equal(r.later, 100);
+  assert.equal(r.monthList[0].place, "Socius");
 });

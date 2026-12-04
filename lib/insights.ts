@@ -280,3 +280,19 @@ export function budgetStatus(txs: Transaction[], profile: Profile | null, today 
     return { category, limit, used, pct: used / limit };
   }).sort((a, b) => b.pct - a.pct);
 }
+
+/** Entradas a receber: atrasadas, deste mês (inclui atrasadas) e dos próximos meses. */
+export function receivables(pending: Transaction[], today = isoDate()) {
+  const key = monthKey(today);
+  const list = pending.filter((t) => t.kind === "in");
+  const overdue = list.filter((t) => t.occurred_on < today);
+  const month = list.filter((t) => monthKey(t.occurred_on) <= key);
+  const later = list.filter((t) => monthKey(t.occurred_on) > key);
+  return {
+    overdue: round2(sum(overdue.map((t) => t.amount))),
+    month: round2(sum(month.map((t) => t.amount))),
+    later: round2(sum(later.map((t) => t.amount))),
+    monthList: month.sort((a, b) => a.occurred_on.localeCompare(b.occurred_on)),
+    laterList: later.sort((a, b) => a.occurred_on.localeCompare(b.occurred_on)),
+  };
+}
