@@ -10,6 +10,8 @@ export interface Transaction {
   occurred_on: string; // YYYY-MM-DD
   raw_text: string | null;
   created_at: string;
+  /** done = já aconteceu; pending = a receber (occurred_on é o vencimento). */
+  status?: "done" | "pending";
 }
 
 export interface Draft {

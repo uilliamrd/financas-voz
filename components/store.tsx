@@ -11,6 +11,8 @@ interface Store {
   loading: boolean;
   profile: Profile | null;
   txs: Transaction[];
+  /** Entradas a receber: não entram em saldo, gráficos nem dicas até serem marcadas como recebidas. */
+  pending: Transaction[];
   rules: Rule[];
   goals: Goal[];
   tips: TipBatch | null;
@@ -19,6 +21,8 @@ interface Store {
   addTransactions: (drafts: (Draft & { raw_text?: string | null })[]) => Promise<void>;
   updateTransaction: (id: string, patch: Partial<Draft>) => Promise<void>;
   deleteTransaction: (id: string) => Promise<void>;
+  addPending: (drafts: Draft[]) => Promise<void>;
+  markReceived: (id: string, on?: string) => Promise<void>;
   learnRule: (keyword: string, category: string) => Promise<void>;
   deleteRule: (id: string) => Promise<void>;
   saveGoal: (g: Partial<Goal> & { name: string; target: number }) => Promise<void>;
@@ -35,6 +39,9 @@ export function useStore() {
   return s;
 }
 
+const byDue = (a: Transaction, b: Transaction) => a.occurred_on.localeCompare(b.occurred_on) || a.created_at.localeCompare(b.created_at);
+const byRecent = (a: Transaction, b: Transaction) => b.occurred_on.localeCompare(a.occurred_on) || b.created_at.localeCompare(a.created_at);
+
 const num = <T extends object>(row: T, keys: (keyof T)[]) => {
   const r = { ...row };
   keys.forEach((k) => { (r[k] as unknown) = Number(r[k] ?? 0); });
@@ -47,6 +54,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [txs, setTxs] = useState<Transaction[]>([]);
+  const [pending, setPending] = useState<Transaction[]>([]);
   const [rules, setRules] = useState<Rule[]>([]);
   const [goals, setGoals] = useState<Goal[]>([]);
   const [tips, setTips] = useState<TipBatch | null>(null);
@@ -58,7 +66,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const since = shiftMonth(isoDate().slice(0, 7), -12) + "-01";
     const [p, t, r, g, tp] = await Promise.all([
       db.from("profiles").select("*").maybeSingle(),
-      db.from("transactions").select("*").gte("occurred_on", since).order("occurred_on", { ascending: false }).order("created_at", { ascending: false }).limit(5000),
+      db.from("transactions").select("*").or(`occurred_on.gte.${since},status.eq.pending`).order("occurred_on", { ascending: false }).order("created_at", { ascending: false }).limit(5000),
       db.from("rules").select("id,keyword,category").order("created_at", { ascending: false }),
       db.from("goals").select("*").order("created_at"),
       db.from("tips").select("*").order("created_at", { ascending: false }).limit(1).maybeSingle(),
@@ -66,7 +74,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const err = p.error ?? t.error ?? r.error ?? g.error ?? tp.error;
     if (err) setError(err.message);
     setProfile(p.data ? (num(p.data, ["monthly_income"]) as Profile) : null);
-    setTxs((t.data ?? []).map((x) => num(x, ["amount"]) as Transaction));
+    const all = (t.data ?? []).map((x) => num(x, ["amount"]) as Transaction);
+    setTxs(all.filter((x) => x.status !== "pending"));
+    setPending(all.filter((x) => x.status === "pending").sort(byDue));
     setRules((r.data ?? []) as Rule[]);
     setGoals((g.data ?? []).map((x) => num(x, ["target", "saved"]) as Goal));
     setTips((tp.data as TipBatch) ?? null);
@@ -86,7 +96,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [userId, reload]);
 
   const value = useMemo<Store>(() => ({
-    session, loading, profile, txs, rules, goals, tips, error, reload,
+    session, loading, profile, txs, pending, rules, goals, tips, error, reload,
     async addTransactions(drafts) {
       if (!drafts.length) return;
       const { data, error } = await db.from("transactions").insert(drafts.map((d) => ({
@@ -100,13 +110,30 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     async updateTransaction(id, patch) {
       const { data, error } = await db.from("transactions").update(patch).eq("id", id).select().single();
       fail(error);
-      setTxs((cur) => cur.map((t) => (t.id === id ? (num(data, ["amount"]) as Transaction) : t))
-        .sort((a, b) => b.occurred_on.localeCompare(a.occurred_on) || b.created_at.localeCompare(a.created_at)));
+      const row = num(data, ["amount"]) as Transaction;
+      if (row.status === "pending") setPending((cur) => cur.map((t) => (t.id === id ? row : t)).sort(byDue));
+      else setTxs((cur) => cur.map((t) => (t.id === id ? row : t)).sort(byRecent));
     },
     async deleteTransaction(id) {
       const { error } = await db.from("transactions").delete().eq("id", id);
       fail(error);
       setTxs((cur) => cur.filter((t) => t.id !== id));
+      setPending((cur) => cur.filter((t) => t.id !== id));
+    },
+    async addPending(drafts) {
+      if (!drafts.length) return;
+      const { data, error } = await db.from("transactions").insert(drafts.map((d) => ({
+        kind: "in", amount: d.amount, category: d.category, place: d.place, description: d.description,
+        occurred_on: d.occurred_on, status: "pending",
+      }))).select();
+      fail(error);
+      setPending((cur) => [...cur, ...(data ?? []).map((x) => num(x, ["amount"]) as Transaction)].sort(byDue));
+    },
+    async markReceived(id, on = isoDate()) {
+      const { data, error } = await db.from("transactions").update({ status: "done", occurred_on: on }).eq("id", id).select().single();
+      fail(error);
+      setPending((cur) => cur.filter((t) => t.id !== id));
+      setTxs((cur) => [num(data, ["amount"]) as Transaction, ...cur].sort(byRecent));
     },
     async learnRule(keyword, category) {
       const k = keyword.trim().toLowerCase();
@@ -143,7 +170,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       fail(error);
       setTips(data as TipBatch);
     },
-  }), [session, loading, profile, txs, rules, goals, tips, error, reload, db, userId]);
+  }), [session, loading, profile, txs, pending, rules, goals, tips, error, reload, db, userId]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
