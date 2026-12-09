@@ -31,3 +31,28 @@ export function dayLabel(iso: string, today: string = isoDate()): string {
 }
 
 export const monthKey = (iso: string) => iso.slice(0, 7);
+
+/**
+ * Lê um valor digitado em reais, aceitando vírgula ou ponto como decimal:
+ * "12,50", "12.50", "1.234,56", "1,234.56", "1.234", "R$ 50" e "12," (digitação em andamento).
+ * Regra: o último separador seguido de 1–2 dígitos (ou nada) é o decimal; um único ponto
+ * ou vírgula seguido de exatamente 3 dígitos é separador de milhar.
+ */
+export function parseMoney(raw: string): number {
+  const s = raw.replace(/r\$/i, "").replace(/[\s ]/g, "").replace(/[^\d.,-]/g, "");
+  const seps = s.match(/[.,]/g) ?? [];
+  let num = s;
+  if (seps.length) {
+    const mixed = s.includes(",") && s.includes(".");
+    const lastSep = Math.max(s.lastIndexOf(","), s.lastIndexOf("."));
+    const intPart = s.slice(0, lastSep).replace(/[.,]/g, "");
+    const dec = s.slice(lastSep + 1);
+    const onlyThousands = !mixed && (seps.length > 1 || dec.length === 3);
+    num = onlyThousands ? intPart + dec : intPart + "." + dec;
+  }
+  const v = parseFloat(num);
+  return Number.isFinite(v) ? Math.round(v * 100) / 100 : 0;
+}
+
+/** Valor numérico para mostrar num campo editável: 12.5 -> "12,5", 0 -> "". */
+export const moneyInput = (v: number | null | undefined) => (v ? String(v).replace(".", ",") : "");
