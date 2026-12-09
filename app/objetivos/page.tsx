@@ -2,11 +2,10 @@
 import { useState } from "react";
 import { useStore } from "@/components/store";
 import { Bar, Card, Empty, Header, Sheet } from "@/components/ui";
-import { brl, isoDate, MONTHS } from "@/lib/format";
+import { brl, isoDate, MONTHS, parseMoney as toNum } from "@/lib/format";
 import { goalPlan, incomeBase, isVariable } from "@/lib/insights";
 import type { Goal } from "@/lib/types";
 
-const toNum = (s: string) => { const v = parseFloat(s.replace(/\./g, "").replace(",", ".")); return Number.isFinite(v) ? v : 0; };
 const fmtDate = (iso: string | null) => (iso ? `${MONTHS[Number(iso.slice(5, 7)) - 1]}/${iso.slice(0, 4)}` : "sem prazo");
 
 export default function Objetivos() {

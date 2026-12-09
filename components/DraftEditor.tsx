@@ -1,6 +1,7 @@
 "use client";
 import type { Draft } from "@/lib/types";
 import { categoryNames } from "@/lib/categories";
+import { MoneyInput } from "./MoneyInput";
 
 export function DraftEditor({ draft, onChange, custom = [] }: { draft: Draft; onChange: (d: Draft) => void; custom?: string[] }) {
   const cats = categoryNames(draft.kind, custom);
@@ -16,8 +17,7 @@ export function DraftEditor({ draft, onChange, custom = [] }: { draft: Draft; on
         ))}
       </label>
       <label className="text-xs text-soft">Valor (R$)
-        <input className="field mt-1 font-semibold num" inputMode="decimal" value={String(draft.amount).replace(".", ",")}
-          onChange={(e) => { const v = parseFloat(e.target.value.replace(/\./g, "").replace(",", ".")); set({ amount: Number.isFinite(v) ? v : 0 }); }} />
+        <MoneyInput className="field mt-1 font-semibold num" value={draft.amount} onChange={(amount) => set({ amount })} />
       </label>
       <label className="text-xs text-soft">Categoria
         <select className="field mt-1 font-semibold" value={cats.includes(draft.category) ? draft.category : ""} onChange={(e) => set({ category: e.target.value })}>
