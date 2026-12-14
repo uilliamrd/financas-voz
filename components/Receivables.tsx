@@ -3,11 +3,10 @@ import { useMemo, useState } from "react";
 import { useStore } from "./store";
 import { Card, Sheet } from "./ui";
 import { receivables } from "@/lib/insights";
-import { brl, isoDate } from "@/lib/format";
+import { brl, isoDate, parseMoney as toNum } from "@/lib/format";
 import { categoryNames } from "@/lib/categories";
 import type { Transaction } from "@/lib/types";
 
-const toNum = (s: string) => { const v = parseFloat(s.replace(/\./g, "").replace(",", ".")); return Number.isFinite(v) ? v : 0; };
 const dm = (iso: string) => `${iso.slice(8)}/${iso.slice(5, 7)}`;
 
 interface Form { id?: string; place: string; amount: string; due: string; category: string; description: string; receivedOn: string }

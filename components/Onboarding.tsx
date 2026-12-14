@@ -3,7 +3,8 @@ import { useState } from "react";
 import { useStore } from "./store";
 import { IncomeTypePicker } from "./ui";
 import { categoryNames } from "@/lib/categories";
-import { brl, isoDate } from "@/lib/format";
+import { brl, isoDate, parseMoney as toNum } from "@/lib/format";
+import { MoneyInput } from "./MoneyInput";
 import type { FixedCost } from "@/lib/types";
 
 const PRESETS: FixedCost[] = [
@@ -17,7 +18,6 @@ const PRESETS: FixedCost[] = [
   { name: "Streaming", amount: 0, category: "Lazer", day: 20 },
 ];
 
-const toNum = (s: string) => { const v = parseFloat(s.replace(/\./g, "").replace(",", ".")); return Number.isFinite(v) ? v : 0; };
 
 export function Onboarding() {
   const { profile, saveProfile, saveGoal } = useStore();
@@ -82,7 +82,7 @@ export function Onboarding() {
               return (
                 <div key={i} className="grid grid-cols-[1fr_100px_64px_32px] items-center gap-2 rounded-2xl bg-card p-2">
                   <input className="field" placeholder="Nome" value={f.name} onChange={(e) => set({ name: e.target.value })} />
-                  <input className="field num" inputMode="decimal" placeholder="R$" value={f.amount ? String(f.amount).replace(".", ",") : ""} onChange={(e) => set({ amount: toNum(e.target.value) })} />
+                  <MoneyInput className="field num" placeholder="R$" value={f.amount} onChange={(amount) => set({ amount })} />
                   <input className="field" inputMode="numeric" aria-label="Dia do vencimento" placeholder="dia" value={f.day ?? ""} onChange={(e) => set({ day: Number(e.target.value.replace(/\D/g, "")) || null })} />
                   <button aria-label="Remover" className="text-soft" onClick={() => setFixed(fixed.filter((_, j) => j !== i))}>✕</button>
                   <select className="field col-span-4 text-sm" value={f.category} onChange={(e) => set({ category: e.target.value })}>

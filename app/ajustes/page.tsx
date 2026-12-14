@@ -3,13 +3,12 @@ import { useEffect, useState, type ReactNode } from "react";
 import { useStore } from "@/components/store";
 import { Card, Header, IncomeTypePicker } from "@/components/ui";
 import { categoryNames } from "@/lib/categories";
-import { brl } from "@/lib/format";
+import { MoneyInput } from "@/components/MoneyInput";
+import { brl, moneyInput as money, parseMoney as toNum } from "@/lib/format";
 import { parseStatement } from "@/lib/importer";
 import { supabase } from "@/lib/supabase";
 import type { Draft, FixedCost } from "@/lib/types";
 
-const toNum = (s: string) => { const v = parseFloat(s.replace(/\./g, "").replace(",", ".")); return Number.isFinite(v) ? v : 0; };
-const money = (v: number) => (v ? String(v).replace(".", ",") : "");
 
 function Section({ id, title, hint, children }: { id?: string; title: string; hint?: string; children: ReactNode }) {
   return (
@@ -80,7 +79,7 @@ export default function Ajustes() {
             return (
               <div key={i} className="grid grid-cols-[1fr_90px_56px_28px] items-center gap-2">
                 <input className="field" value={f.name} placeholder="Nome" onChange={(e) => set({ name: e.target.value })} />
-                <input className="field num" inputMode="decimal" value={money(f.amount)} placeholder="R$" onChange={(e) => set({ amount: toNum(e.target.value) })} />
+                <MoneyInput className="field num" value={f.amount} placeholder="R$" onChange={(amount) => set({ amount })} />
                 <input className="field" inputMode="numeric" value={f.day ?? ""} placeholder="dia" aria-label="Dia" onChange={(e) => set({ day: Number(e.target.value.replace(/\D/g, "")) || null })} />
                 <button aria-label="Remover" className="text-soft" onClick={() => setFixed(fixed.filter((_, j) => j !== i))}>✕</button>
                 <select className="field col-span-4 text-sm" value={f.category} onChange={(e) => set({ category: e.target.value })}>
