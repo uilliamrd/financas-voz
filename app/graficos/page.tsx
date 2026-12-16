@@ -3,16 +3,19 @@ import { useMemo, useState } from "react";
 import { Bar as RBar, BarChart, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { useStore } from "@/components/store";
 import { Card, Empty, Header } from "@/components/ui";
+import { CategoryDetail } from "@/components/CategoryDetail";
 import { categoryColor } from "@/lib/categories";
 import { brl, brlShort, isoDate, monthKey, MONTHS_FULL } from "@/lib/format";
-import { categoryTrends, lastMonths, monthSummary, recurring, shiftMonth, weekdaySpend } from "@/lib/insights";
+import { categoryBreakdown, categoryTrends, lastMonths, recurring, shiftMonth, weekdaySpend } from "@/lib/insights";
 
 export default function Graficos() {
   const { txs, profile } = useStore();
   const custom = profile?.custom_categories ?? [];
   const today = isoDate();
   const [key, setKey] = useState(monthKey(today));
-  const s = useMemo(() => monthSummary(txs, key), [txs, key]);
+  const [kind, setKind] = useState<"in" | "out">("out");
+  const [openCat, setOpenCat] = useState<string | null>(null);
+  const cats = useMemo(() => categoryBreakdown(txs, key, kind), [txs, key, kind]);
   const months = useMemo(() => lastMonths(txs, 6, key === monthKey(today) ? today : key + "-28"), [txs, key, today]);
   const trends = useMemo(() => categoryTrends(txs, today, profile).slice(0, 6), [txs, today, profile]);
   const week = useMemo(() => weekdaySpend(txs, today), [txs, today]);
@@ -24,7 +27,7 @@ export default function Graficos() {
 
   return (
     <>
-      <Header title="Para onde foi" />
+      <Header title={kind === "in" ? "De onde veio" : "Para onde foi"} />
       <div className="mb-3 flex items-center justify-between rounded-2xl bg-card p-1">
         <button className="h-10 w-10 text-xl" aria-label="Mês anterior" onClick={() => setKey(shiftMonth(key, -1))}>‹</button>
         <b>{MONTHS_FULL[m - 1]} {y}</b>
@@ -32,39 +35,64 @@ export default function Graficos() {
       </div>
 
       <Card>
-        {s.byCategory.length === 0 ? <Empty>Sem gastos neste mês.</Empty> : (
+        <div className="mb-3 grid grid-cols-2 gap-1 rounded-full bg-card2 p-1 text-sm font-semibold">
+          {([["out", "Saídas"], ["in", "Entradas"]] as const).map(([k, l]) => (
+            <button key={k} aria-pressed={kind === k} onClick={() => setKind(k)}
+              className={`rounded-full py-1.5 ${kind === k ? (k === "in" ? "bg-green text-white" : "bg-ink text-bg") : "text-soft"}`}>{l}</button>
+          ))}
+        </div>
+        {cats.items.length === 0 ? <Empty>{kind === "in" ? "Nenhuma entrada neste mês." : "Sem gastos neste mês."}</Empty> : (
           <div className="flex items-center gap-4">
             <div className="relative h-[150px] w-[150px] shrink-0">
               <ResponsiveContainer>
                 <PieChart>
-                  <Pie data={s.byCategory} dataKey="value" nameKey="category" innerRadius={48} outerRadius={72} paddingAngle={1.5} stroke="none" isAnimationActive={false}>
-                    {s.byCategory.map((c) => <Cell key={c.category} fill={categoryColor(c.category, custom)} />)}
+                  <Pie data={cats.items} dataKey="value" nameKey="category" innerRadius={48} outerRadius={72} paddingAngle={1.5} stroke="none" isAnimationActive={false}
+                    onClick={(e: { category?: string; payload?: { category?: string } }) => setOpenCat(e?.category ?? e?.payload?.category ?? null)} className="cursor-pointer">
+                    {cats.items.map((c) => <Cell key={c.category} fill={categoryColor(c.category, custom)} />)}
                   </Pie>
                 </PieChart>
               </ResponsiveContainer>
               <div className="pointer-events-none absolute inset-0 grid place-items-center text-center">
-                <div><p className="text-[11px] text-soft">gasto</p><p className="num text-sm font-extrabold">{brl(s.out)}</p></div>
+                <div><p className="text-[11px] text-soft">{kind === "in" ? "recebido" : "gasto"}</p><p className={`num text-sm font-extrabold ${kind === "in" ? "text-green" : ""}`}>{brl(cats.total)}</p></div>
               </div>
             </div>
             <ul className="min-w-0 flex-1 space-y-1.5 text-[13px]">
-              {s.byCategory.slice(0, 7).map((c) => (
+              {cats.items.slice(0, 7).map((c) => (
                 <li key={c.category} className="flex items-center gap-2">
                   <i className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: categoryColor(c.category, custom) }} />
                   <span className="min-w-0 flex-1 truncate">{c.category}</span>
-                  <b className="num">{Math.round((c.value / s.out) * 100)}%</b>
+                  <b className="num">{Math.round(c.share * 100)}%</b>
                 </li>
               ))}
             </ul>
           </div>
         )}
-        {s.byCategory.length > 0 && (
-          <ul className="mt-4 space-y-2 border-t border-line pt-3 text-sm">
-            {s.byCategory.map((c) => (
-              <li key={c.category} className="flex justify-between"><span>{c.category}</span><span className="num font-semibold">{brl(c.value)}</span></li>
-            ))}
-          </ul>
+        {cats.items.length > 0 && (
+          <>
+            <ul className="mt-4 border-t border-line pt-1">
+              {cats.items.map((c) => (
+                <li key={c.category}>
+                  <button className="flex w-full items-center gap-3 border-b border-line py-2.5 text-left last:border-0" onClick={() => setOpenCat(c.category)}>
+                    <span className="min-w-0 flex-1">
+                      <span className="flex items-baseline justify-between gap-2 text-sm">
+                        <span className="truncate font-semibold">{c.category}</span>
+                        <span className="num font-semibold">{brl(c.value)}</span>
+                      </span>
+                      <span className="mt-1 block h-1.5 overflow-hidden rounded-full bg-line">
+                        <span className="block h-full rounded-full" style={{ width: `${(c.value / cats.items[0].value) * 100}%`, background: categoryColor(c.category, custom) }} />
+                      </span>
+                      <span className="mt-1 block text-xs text-soft">{c.count} {c.count === 1 ? "lançamento" : "lançamentos"} · {Math.round(c.share * 100)}%</span>
+                    </span>
+                    <span className="text-lg text-soft" aria-hidden>›</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <p className="mt-2 text-center text-xs text-soft">Toque numa categoria para ver {kind === "in" ? "os recebimentos" : "as compras"}</p>
+          </>
         )}
       </Card>
+      <CategoryDetail category={openCat} kind={kind} monthKey={key} monthTotal={cats.total} onClose={() => setOpenCat(null)} />
 
       <Card className="mt-3">
         <p className="font-bold">Entradas e saídas por mês</p>

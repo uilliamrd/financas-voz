@@ -296,3 +296,47 @@ export function receivables(pending: Transaction[], today = isoDate()) {
     laterList: later.sort((a, b) => a.occurred_on.localeCompare(b.occurred_on)),
   };
 }
+
+/** Total por categoria de um mês, para entradas ou saídas. */
+export function categoryBreakdown(txs: Transaction[], key: string, kind: "in" | "out") {
+  const list = txs.filter((t) => t.kind === kind && monthKey(t.occurred_on) === key);
+  const total = round2(sum(list.map((t) => t.amount)));
+  const acc = new Map<string, { value: number; count: number }>();
+  list.forEach((t) => {
+    const c = acc.get(t.category) ?? { value: 0, count: 0 };
+    c.value += t.amount; c.count++;
+    acc.set(t.category, c);
+  });
+  const items = [...acc.entries()]
+    .map(([category, c]) => ({ category, value: round2(c.value), count: c.count, share: total ? c.value / total : 0 }))
+    .sort((a, b) => b.value - a.value);
+  return { total, items };
+}
+
+/** Detalhe de uma categoria num mês: lançamentos, onde mais, comparação e histórico. */
+export function categoryDetail(txs: Transaction[], key: string, kind: "in" | "out", category: string, months = 6) {
+  const of = (k: string) => txs.filter((t) => t.kind === kind && t.category === category && monthKey(t.occurred_on) === k);
+  const list = of(key).sort((a, b) => b.occurred_on.localeCompare(a.occurred_on) || b.created_at.localeCompare(a.created_at));
+  const total = round2(sum(list.map((t) => t.amount)));
+  const prevTotal = round2(sum(of(shiftMonth(key, -1)).map((t) => t.amount)));
+  const history = Array.from({ length: months }, (_, i) => {
+    const k = shiftMonth(key, i - months + 1);
+    return { key: k, label: MONTHS[Number(k.slice(5)) - 1], value: round2(sum(of(k).map((t) => t.amount))) };
+  });
+  const byPlace = new Map<string, { name: string; value: number; count: number }>();
+  list.forEach((t) => {
+    const name = (t.place || t.description || "Sem nome").trim();
+    const id = norm(name);
+    const p = byPlace.get(id) ?? { name, value: 0, count: 0 };
+    p.value += t.amount; p.count++;
+    byPlace.set(id, p);
+  });
+  const places = [...byPlace.values()].map((p) => ({ ...p, value: round2(p.value) })).sort((a, b) => b.value - a.value);
+  const biggest = list.reduce<Transaction | null>((m, t) => (!m || t.amount > m.amount ? t : m), null);
+  return {
+    list, total, count: list.length,
+    avg: list.length ? round2(total / list.length) : 0,
+    prevTotal, change: prevTotal > 0 ? (total - prevTotal) / prevTotal : null,
+    history, places, biggest,
+  };
+}
