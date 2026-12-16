@@ -1,8 +1,11 @@
 "use client";
 import type { ReactNode } from "react";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { brl } from "@/lib/format";
 import { allCategories } from "@/lib/categories";
+
+// Folhas podem abrir uma sobre a outra (detalhe da categoria → editar lançamento).
+const sheetStack: object[] = [];
 
 export function Card({ children, className = "" }: { children: ReactNode; className?: string }) {
   return <div className={`bg-card rounded-3xl p-4 ${className}`}>{children}</div>;
@@ -33,13 +36,21 @@ export function CatIcon({ name, custom = [] }: { name: string; custom?: string[]
 }
 
 export function Sheet({ open, onClose, children, title }: { open: boolean; onClose: () => void; children: ReactNode; title?: string }) {
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
   useEffect(() => {
     if (!open) return;
-    const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const me = {};
+    sheetStack.push(me);
+    const k = (e: KeyboardEvent) => e.key === "Escape" && sheetStack.at(-1) === me && closeRef.current();
     window.addEventListener("keydown", k);
     document.body.style.overflow = "hidden";
-    return () => { window.removeEventListener("keydown", k); document.body.style.overflow = ""; };
-  }, [open, onClose]);
+    return () => {
+      window.removeEventListener("keydown", k);
+      sheetStack.splice(sheetStack.indexOf(me), 1);
+      if (!sheetStack.length) document.body.style.overflow = "";
+    };
+  }, [open]);
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50" onClick={onClose}>

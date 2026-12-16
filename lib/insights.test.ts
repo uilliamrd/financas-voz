@@ -115,3 +115,28 @@ test("a receber separa atrasados, mês atual e próximos meses", () => {
   assert.equal(r.later, 100);
   assert.equal(r.monthList[0].place, "Socius");
 });
+
+test("categorias de entradas e detalhe da categoria", async () => {
+  const { categoryBreakdown, categoryDetail } = await import("./insights.ts");
+  const data: Transaction[] = [
+    tx("2026-12-03", "in", 1000, "Renda extra", "Cliente A"),
+    tx("2026-12-10", "in", 500, "Renda extra", "cliente a"),
+    tx("2026-12-12", "in", 500, "Salário"),
+    tx("2026-11-05", "in", 750, "Renda extra", "Cliente B"),
+    tx("2026-12-04", "out", 80, "Alimentação", "Mercado"),
+  ];
+  const b = categoryBreakdown(data, "2026-12", "in");
+  assert.equal(b.total, 2000);
+  assert.equal(b.items[0].category, "Renda extra");
+  assert.equal(b.items[0].count, 2);
+  assert.equal(b.items[0].share, 0.75);
+  const d = categoryDetail(data, "2026-12", "in", "Renda extra");
+  assert.equal(d.total, 1500);
+  assert.equal(d.list[0].occurred_on, "2026-12-10");
+  assert.equal(d.places.length, 1);
+  assert.equal(d.places[0].count, 2);
+  assert.equal(d.prevTotal, 750);
+  assert.equal(d.change, 1);
+  assert.equal(d.history.at(-1)!.value, 1500);
+  assert.equal(d.biggest!.amount, 1000);
+});
